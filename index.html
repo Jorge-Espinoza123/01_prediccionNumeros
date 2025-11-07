@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reconocimiento de Números - IA Interactiva</title>
+
+    <link rel="icon" href="favicon-32x32.png" type="image/png">
+
+    <!-- Bootstrap y fuente -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+
+    <style>
+      body {
+        background: linear-gradient(135deg, #0f172a, #0b2545);
+        font-family: 'Poppins', sans-serif;
+        color: #fff;
+        min-height: 100vh;
+      }
+
+      .container-box {
+        background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));
+        border-radius: 16px;
+        padding: 2rem;
+        box-shadow: 0 10px 30px rgba(2,6,23,0.6);
+        backdrop-filter: blur(4px);
+      }
+
+      .title {
+        font-weight: 600;
+        font-size: 2rem;
+        text-align: center;
+        margin-bottom: 0.25rem;
+      }
+
+      .subtitle {
+        color: #cbd5e1;
+        text-align: center;
+        margin-bottom: 1.4rem;
+      }
+
+      #resultado {
+        font-weight: 700;
+        font-size: 4.2rem;
+        color: #ffd166;
+        text-align: center;
+        min-height: 3.5rem;
+      }
+
+      .canvas-wrap {
+        display:flex;
+        justify-content:center;
+      }
+
+      canvas#bigcanvas {
+        border-radius: 10px;
+        border: 3px solid rgba(255,255,255,0.08);
+        background: white;
+        touch-action: none;
+      }
+
+      .btn-custom {
+        border-radius: 12px;
+        padding: 0.6rem 1.1rem;
+        font-weight: 600;
+      }
+
+      .status {
+        text-align:center;
+        margin-top: .8rem;
+        color: #93c5fd;
+        font-size: .95rem;
+      }
+
+      .footer {
+        text-align: center;
+        margin-top: 2rem;
+        font-size: 0.88rem;
+        color: #94a3b8;
+      }
+
+      /* small layout tweaks */
+      @media (min-width: 992px){
+        .container-box { max-width: 680px; margin: 0 auto; }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="container py-5">
+      <div class="container-box">
+        <h1 class="title">Reconocimiento de Números</h1>
+        <p class="subtitle">Dibuja un número (0–9) y presiona <strong>Predecir</strong>.</p>
+
+        <div class="canvas-wrap mb-3">
+          <!-- canvas grande donde dibuja el usuario -->
+          <canvas id="bigcanvas" width="280" height="280"></canvas>
+          <!-- canvas oculto para redimensionar a 28x28 -->
+          <canvas id="smallcanvas" width="28" height="28" style="display:none;"></canvas>
+        </div>
+
+        <div class="d-flex justify-content-center gap-3">
+          <button class="btn btn-light btn-custom" id="limpiar">🧽 Limpiar</button>
+          <button class="btn btn-warning btn-custom" id="predecir">🔍 Predecir</button>
+        </div>
+
+        <div id="resultado" class="mt-3"></div>
+        <div class="status" id="status">Cargando modelo... por favor espera</div>
+
+        <div class="footer">
+          Proyecto de Sistemas Inteligentes · Jorge David Espinoza Sandoval
+        </div>
+      </div>
+    </div>
+
+    <!-- scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@2.0.0/dist/tf.min.js"></script>
+
+    <script>
+      // --------- Manejo de dibujo nativo (mouse + touch) ----------
+      const bigCanvas = document.getElementById('bigcanvas');
+      const bigCtx = bigCanvas.getContext('2d');
+      const smallCanvas = document.getElementById('smallcanvas');
+      const smallCtx = smallCanvas.getContext('2d');
+
+      // Ajustes de pincel
+      let drawing = false;
+      let lastX = 0, lastY = 0;
+      const BRUSH_SIZE = 18;
+      const BRUSH_COLOR = '#000000';
+
+      // Inicializar canvas blanco
+      function resetBigCanvas(){
+        bigCtx.fillStyle = '#FFFFFF';
+        bigCtx.fillRect(0,0,bigCanvas.width,bigCanvas.height);
+      }
+      resetBigCanvas();
+
+      // util: obtener posición relativa dentro del canvas
+      function getPos(evt){
+        const rect = bigCanvas.getBoundingClientRect();
+        if (evt.touches && evt.touches.length > 0) evt = evt.touches[0];
+        return {
+          x: (evt.clientX - rect.left) * (bigCanvas.width / rect.width),
+          y: (evt.clientY - rect.top) * (bigCanvas.height / rect.height)
+        };
+      }
+
+      function startDraw(evt){
+        evt.preventDefault();
+        drawing = true;
+        const pos = getPos(evt);
+        lastX = pos.x; lastY = pos.y;
+      }
+
+      function drawMove(evt){
+        if(!drawing) return;
+        evt.preventDefault();
+        const pos = getPos(evt);
+        bigCtx.lineJoin = 'round';
+        bigCtx.lineCap = 'round';
+        bigCtx.strokeStyle = BRUSH_COLOR;
+        bigCtx.lineWidth = BRUSH_SIZE;
+        bigCtx.beginPath();
+        bigCtx.moveTo(lastX, lastY);
+        bigCtx.lineTo(pos.x, pos.y);
+        bigCtx.stroke();
+        lastX = pos.x; lastY = pos.y;
+      }
+
+      function stopDraw(evt){
+        if(!drawing) return;
+        drawing = false;
+      }
+
+      // eventos mouse
+      bigCanvas.addEventListener('mousedown', startDraw);
+      bigCanvas.addEventListener('mousemove', drawMove);
+      window.addEventListener('mouseup', stopDraw);
+
+      // eventos touch
+      bigCanvas.addEventListener('touchstart', startDraw, {passive:false});
+      bigCanvas.addEventListener('touchmove', drawMove, {passive:false});
+      window.addEventListener('touchend', stopDraw);
+
+      // botón limpiar
+      document.getElementById('limpiar').addEventListener('click', () => {
+        resetBigCanvas();
+        document.getElementById('resultado').textContent = '';
+      });
+
+      // --------- Preprocesamiento y predicción ----------
+      // Convierte el bigCanvas a 28x28 en smallCanvas y prepara tensor correcto.
+      function preprocessCanvas(){
+        // Dibujar el bigCanvas en el smallCanvas (escala)
+        smallCtx.clearRect(0,0,28,28);
+        // Usamos drawImage (automático bilinear). Luego extraemos datos.
+        smallCtx.drawImage(bigCanvas, 0, 0, 28, 28);
+
+        // Obtener datos RGBA
+        const img = smallCtx.getImageData(0,0,28,28);
+        const data = img.data;
+        // Construir array (1,28,28,1)
+        const arr = [];
+        for(let y=0;y<28;y++){
+          const row = [];
+          for(let x=0;x<28;x++){
+            const idx = (y*28 + x)*4;
+            // grayscale promedio
+            const r = data[idx], g = data[idx+1], b = data[idx+2];
+            const avg = (r + g + b) / 3;
+            // invertir: fondo blanco -> 0, trazo negro -> 1
+            const inverted = (255 - avg) / 255;
+            row.push([inverted]);
+          }
+          arr.push(row);
+        }
+        return [arr]; // shape [1,28,28,1]
+      }
+
+      // carga y variable del modelo
+      let modelo = null;
+      const statusEl = document.getElementById('status');
+      async function cargarModelo(){
+        try {
+          statusEl.textContent = 'Cargando modelo...';
+          modelo = await tf.loadLayersModel('model.json');
+          statusEl.textContent = 'Modelo cargado ✅';
+        } catch (err) {
+          console.error('Error cargando el modelo:', err);
+          statusEl.textContent = 'Error cargando modelo. Revisa consola y la ruta model.json';
+        }
+      }
+      cargarModelo();
+
+      // botón predecir
+      document.getElementById('predecir').addEventListener('click', () => {
+        if(!modelo){
+          alert('El modelo aún no está cargado. Espera un momento o revisa la consola.');
+          return;
+        }
+        // Preprocesar
+        const arr = preprocessCanvas();
+        // crear tensor
+        const tensor = tf.tensor4d(arr);
+        // predecir
+        const preds = modelo.predict(tensor);
+        // obtener datos en forma de arreglo JS
+        preds.array().then(probArray => {
+          const probs = probArray[0]; // shape [10]
+          // índice máximo
+          let maxIdx = 0;
+          for(let i=1;i<probs.length;i++){
+            if(probs[i] > probs[maxIdx]) maxIdx = i;
+          }
+          document.getElementById('resultado').textContent = maxIdx;
+          // liberar tensores
+          tensor.dispose();
+          preds.dispose();
+        }).catch(err=>{
+          console.error('Error en predict:', err);
+          alert('Error en la predicción. Revisar consola.');
+        });
+      });
+    </script>
+  </body>
+</html>
